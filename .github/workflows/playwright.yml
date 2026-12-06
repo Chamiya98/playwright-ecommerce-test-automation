@@ -1,27 +1,73 @@
 name: Playwright Tests
+
 on:
   push:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      spec_file:
+        description: Test file to run
+        type: choice
+        default: all
+        options:
+          - all
+          - tests/test.spec.ts
+          # add new spec files here
+      browser:
+        description: Browser
+        type: choice
+        default: chromium
+        options:
+          - chromium
+          - firefox
+          - webkit
+          - all
+      test_name:
+        description: "Optional: only run tests with this text in the title"
+        type: string
+        required: false
+
 jobs:
   test:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      SPEC_FILE: ${{ inputs.spec_file }}
+      BROWSER: ${{ inputs.browser }}
+      TEST_NAME: ${{ inputs.test_name }}
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: lts/*
-    - name: Install dependencies
-      run: npm ci
-    - name: Install Playwright Browsers
-      run: npx playwright install --with-deps
-    - name: Run Playwright tests
-      run: npx playwright test
-    - uses: actions/upload-artifact@v4
-      if: ${{ !cancelled() }}
-      with:
-        name: playwright-report
-        path: playwright-report/
-        retention-days: 30
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: |
+          if [ -n "$BROWSER" ] && [ "$BROWSER" != "all" ]; then
+            npx playwright install --with-deps "$BROWSER"
+          else
+            npx playwright install --with-deps
+          fi
+
+      - name: Run Playwright tests
+        run: |
+          ARGS=()
+          if [ -n "$SPEC_FILE" ] && [ "$SPEC_FILE" != "all" ]; then ARGS+=("$SPEC_FILE"); fi
+          if [ -n "$BROWSER" ] && [ "$BROWSER" != "all" ]; then ARGS+=(--project="$BROWSER"); fi
+          if [ -n "$TEST_NAME" ]; then ARGS+=(--grep "$TEST_NAME"); fi
+          echo "Running: npx playwright test ${ARGS[*]}"
+          npx playwright test "${ARGS[@]}"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30
