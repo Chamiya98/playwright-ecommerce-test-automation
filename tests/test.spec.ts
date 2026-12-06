@@ -17,7 +17,7 @@ test.beforeEach(async ({ page, context }) => {
   searchResults = new SearchResultsPage(page);
 
   // Navigate to the home page
-  home.navigate();
+  await home.navigate();
 
   // Search for a product
   await home.searchProduct(testData.product);
